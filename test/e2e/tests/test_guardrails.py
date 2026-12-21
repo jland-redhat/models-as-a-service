@@ -38,9 +38,9 @@ import requests
 
 from fake_nemo_guardrails import BLOCK_SENTINEL
 from multitenancy_helpers import (
-    AUTH_REASON_HEADER,
     INFRA_NAMESPACE,
     get_json_or_none,
+    is_gateway_auth_denial,
     wait_until,
 )
 from test_helper import (
@@ -224,6 +224,11 @@ def guardrail_env(request):
                 "apiVersion": "trustyai.opendatahub.io/v1alpha1",
                 "kind": "NemoGuardrails",
                 "metadata": {"name": nemo_name, "namespace": tenant_ns},
+                "spec": {
+                    "nemoConfigs": [
+                        {"name": "pii"},
+                    ],
+                },
             }
         )
         _patch_status(
@@ -450,11 +455,7 @@ def test_guardrail_blocks_flagged_prompt(guardrail_env):
     assert blocked is not None and blocked.status_code == 403, (
         f"flagged prompt was not blocked by the guardrail: last status {last}"
     )
-    # A 403 carrying x-ext-auth-reason is an Authorino denial; the guardrail
-    # ext_proc block is a plain 403 without that header. Checked by hand
-    # instead of is_gateway_auth_denial because that helper reports any
-    # non-transient 403 as an auth denial, the guardrail block included.
-    assert AUTH_REASON_HEADER not in blocked.headers, (
+    assert not is_gateway_auth_denial(blocked), (
         "got 403 but it was a gateway auth denial (x-ext-auth-reason present), "
         "not a guardrail block"
     )
